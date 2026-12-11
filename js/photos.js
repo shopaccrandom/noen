@@ -17,19 +17,16 @@
     return [];
   }
 
-  function normalizePhotoItem(item, index) {
+  function normalizePhotoItem(item) {
     if (typeof item === 'string') {
-      return { src: item, caption: 'Kỷ niệm #' + (index + 1) };
+      return { src: item };
     }
     if (!item || typeof item !== 'object') {
       return null;
     }
     var src = item.src || item.url || '';
     if (!src) return null;
-    return {
-      src: src,
-      caption: item.caption || ''
-    };
+    return { src: src };
   }
 
   function FallingPhotos() {
@@ -38,6 +35,7 @@
     this.cards = [];
     this.hoveredIndex = -1;
     this.enabled = true;
+    this.photoScale = 1.0;
     this.reloadPhotos();
   }
 
@@ -53,7 +51,28 @@
     }
   };
 
+  FallingPhotos.prototype.setPhotoScale = function (scale) {
+    var val = Number(scale);
+    if (!isFinite(val) || val <= 0) val = 1.0;
+    this.photoScale = Math.max(0.5, Math.min(1.8, val));
+    for (var i = 0; i < this.cards.length; i++) {
+      var card = this.cards[i];
+      card.w = Math.round(86 * card.depth * this.photoScale);
+      card.h = Math.round(94 * card.depth * this.photoScale);
+    }
+  };
+
   FallingPhotos.prototype.loadPhotoList = function () {
+    // Shared link photos take priority in Viewer mode (even if empty [])
+    if (NoelApp.SharedState && Array.isArray(NoelApp.SharedState.photos)) {
+      var sharedList = [];
+      for (var s = 0; s < NoelApp.SharedState.photos.length; s++) {
+        var sNorm = normalizePhotoItem(NoelApp.SharedState.photos[s]);
+        if (sNorm) sharedList.push(sNorm);
+      }
+      return sharedList;
+    }
+
     var raw = null;
     try {
       raw = global.localStorage ? global.localStorage.getItem(getPhotosKey()) : null;
@@ -62,7 +81,7 @@
     }
 
     var parsed = null;
-    if (raw) {
+    if (raw !== null) {
       try {
         parsed = JSON.parse(raw);
       } catch (e) {
@@ -70,10 +89,11 @@
       }
     }
 
-    var sourceList = Array.isArray(parsed) && parsed.length > 0 ? parsed : getDefaultPhotos();
+    // If user explicitly saved an array (even empty []), respect it instead of falling back to defaults
+    var sourceList = Array.isArray(parsed) ? parsed : getDefaultPhotos();
     var normalized = [];
     for (var i = 0; i < sourceList.length; i++) {
-      var norm = normalizePhotoItem(sourceList[i], i);
+      var norm = normalizePhotoItem(sourceList[i]);
       if (norm) normalized.push(norm);
     }
     return normalized;
@@ -81,12 +101,13 @@
 
   FallingPhotos.prototype.reloadPhotos = function () {
     var list = this.loadPhotoList();
-    var targetCount = Math.min(10, Math.max(list.length, Math.min(8, list.length * 2)));
     if (list.length === 0) {
       this.cards = [];
+      this.hoveredIndex = -1;
       return;
     }
 
+    var targetCount = Math.min(10, Math.max(list.length, Math.min(8, list.length * 2)));
     var newCards = [];
     for (var i = 0; i < targetCount; i++) {
       var item = list[i % list.length];
@@ -102,18 +123,18 @@
   };
 
   FallingPhotos.prototype._createCard = function (item, img, index, total) {
-    var depth = 0.78 + Math.random() * 0.34;
-    var baseW = Math.round(66 * depth);
-    var baseH = Math.round(78 * depth);
-    var marginX = Math.max(40, baseW);
+    var depth = 0.8 + Math.random() * 0.34;
+    var baseW = Math.round(86 * depth * this.photoScale);
+    var baseH = Math.round(94 * depth * this.photoScale);
+    var marginX = Math.max(48, baseW);
     var usableW = Math.max(80, this.width - marginX * 2);
     var laneX = marginX + ((index + 0.5) / Math.max(1, total)) * usableW;
     var jitterX = (Math.random() - 0.5) * Math.min(120, usableW / Math.max(1, total));
 
     return {
       src: item.src,
-      caption: item.caption || '',
       img: img,
+      depth: depth,
       x: Math.max(marginX, Math.min(this.width - marginX, laneX + jitterX)),
       baseX: 0,
       y: -baseH - Math.random() * this.height * 1.15,
@@ -133,7 +154,7 @@
   };
 
   FallingPhotos.prototype._resetCardTop = function (card) {
-    var marginX = Math.max(40, card.w);
+    var marginX = Math.max(48, card.w);
     var usableW = Math.max(80, this.width - marginX * 2);
     card.x = marginX + Math.random() * usableW;
     card.baseX = card.x;
@@ -151,8 +172,8 @@
     var sin = Math.sin(-card.angle);
     var lx = dx * cos - dy * sin;
     var ly = dx * sin + dy * cos;
-    var halfW = (card.w * card.scale) * 0.5 + 6;
-    var halfH = (card.h * card.scale) * 0.5 + 6;
+    var halfW = (card.w * card.scale) * 0.5 + 8;
+    var halfH = (card.h * card.scale) * 0.5 + 8;
     return Math.abs(lx) <= halfW && Math.abs(ly) <= halfH;
   };
 
@@ -178,10 +199,7 @@
     for (var i = this.cards.length - 1; i >= 0; i--) {
       var card = this.cards[i];
       if (card.alpha > 0.15 && this._pointInCard(card, x, y)) {
-        return {
-          src: card.src,
-          caption: card.caption
-        };
+        return { src: card.src };
       }
     }
     return null;
@@ -192,7 +210,6 @@
     var clampedDt = Math.min(dt || 0.016, 0.05);
     var time = elapsed || 0;
 
-    // Fade in gently after tree assembly begins
     var globalVisibility = time < 3.5 ? 0 : Math.min(1, (time - 3.5) / 2.0);
 
     for (var i = 0; i < this.cards.length; i++) {
@@ -202,7 +219,7 @@
       var isHovered = i === this.hoveredIndex;
       var targetHover = isHovered ? 1 : 0;
       card.hoverMix += (targetHover - card.hoverMix) * Math.min(1, clampedDt * 10);
-      card.scale = 1 + card.hoverMix * 0.16;
+      card.scale = 1 + card.hoverMix * 0.24;
 
       var speedFactor = 1 - card.hoverMix * 0.88;
       card.y += card.speedY * speedFactor * clampedDt;
@@ -211,12 +228,11 @@
       card.x = card.baseX + swayOffset * (1 - card.hoverMix * 0.5);
       card.angle = card.baseAngle + Math.sin(time * card.swayFreq * 0.8 + card.swayPhase) * card.angleAmp * (1 - card.hoverMix * 0.7);
 
-      // Fade near bottom snow hill
       var bottomFadeStart = this.height * 0.8;
       var bottomAlpha = card.y > bottomFadeStart
         ? Math.max(0, 1 - (card.y - bottomFadeStart) / (this.height * 0.15))
         : 1;
-      card.alpha = globalVisibility * bottomAlpha * 0.94;
+      card.alpha = globalVisibility * bottomAlpha * 0.95;
 
       if (card.y - card.h > this.height * 0.96) {
         this._resetCardTop(card);
@@ -242,10 +258,9 @@
 
     var w = card.w;
     var h = card.h;
-    var pad = Math.max(4, Math.round(w * 0.075));
-    var bottomPad = Math.max(12, Math.round(h * 0.2));
+    var pad = Math.max(3, Math.round(w * 0.045));
     var imgW = w - pad * 2;
-    var imgH = h - pad - bottomPad;
+    var imgH = h - pad * 2;
 
     ctx.save();
     ctx.globalAlpha = card.alpha;
@@ -253,29 +268,25 @@
     ctx.rotate(card.angle);
     ctx.scale(card.scale, card.scale);
 
-    // Shadow / highlight
-    ctx.shadowColor = isHovered ? 'rgba(253, 224, 71, 0.7)' : 'rgba(2, 9, 18, 0.55)';
-    ctx.shadowBlur = isHovered ? 20 : 10;
+    ctx.shadowColor = isHovered ? 'rgba(253, 224, 71, 0.75)' : 'rgba(2, 9, 18, 0.55)';
+    ctx.shadowBlur = isHovered ? 22 : 11;
     ctx.shadowOffsetY = isHovered ? 4 : 5;
 
-    // White Polaroid frame
     ctx.fillStyle = '#fcfcfc';
-    this._roundRect(ctx, -w / 2, -h / 2, w, h, 3);
+    this._roundRect(ctx, -w / 2, -h / 2, w, h, 4);
     ctx.fill();
 
-    // Reset shadow for inner content
     ctx.shadowColor = 'transparent';
     ctx.shadowBlur = 0;
     ctx.shadowOffsetY = 0;
 
     if (isHovered) {
-      ctx.strokeStyle = 'rgba(253, 224, 71, 0.9)';
-      ctx.lineWidth = 1.6;
-      this._roundRect(ctx, -w / 2, -h / 2, w, h, 3);
+      ctx.strokeStyle = 'rgba(253, 224, 71, 0.95)';
+      ctx.lineWidth = 1.8;
+      this._roundRect(ctx, -w / 2, -h / 2, w, h, 4);
       ctx.stroke();
     }
 
-    // Inner photo background
     var imgX = -w / 2 + pad;
     var imgY = -h / 2 + pad;
     ctx.fillStyle = '#0f2537';
@@ -287,7 +298,9 @@
       ctx.rect(imgX, imgY, imgW, imgH);
       ctx.clip();
 
-      // Cover crop
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+
       var ratio = Math.max(imgW / card.img.naturalWidth, imgH / card.img.naturalHeight);
       var drawW = card.img.naturalWidth * ratio;
       var drawH = card.img.naturalHeight * ratio;
@@ -296,12 +309,6 @@
       ctx.drawImage(card.img, drawX, drawY, drawW, drawH);
       ctx.restore();
     }
-
-    // Tiny decorative gold pin at top
-    ctx.fillStyle = isHovered ? '#fde047' : '#e11d48';
-    ctx.beginPath();
-    ctx.arc(0, -h / 2 + 2.5, 2.2, 0, Math.PI * 2);
-    ctx.fill();
 
     ctx.restore();
   };

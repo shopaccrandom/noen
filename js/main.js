@@ -9,11 +9,41 @@
     var ctx = canvas.getContext('2d');
     if (!ctx) return;
 
+    // 1. Parse shared tree payload from URL hash (#tree=...) if present
+    var sharedPayload = NoelApp.ShareManager ? NoelApp.ShareManager.getSharedPayloadFromUrl() : null;
+    if (sharedPayload) {
+      NoelApp.SharedState = sharedPayload;
+    }
+
     var environment = new NoelApp.Environment(canvas);
     var tree = new NoelApp.ChristmasTree();
     var butterflies = new NoelApp.Butterflies();
     var photos = new NoelApp.FallingPhotos();
     var letter = new NoelApp.LetterManager();
+
+    var isMaker = NoelApp.ShareManager ? NoelApp.ShareManager.isMaker() : false;
+
+    var shareBtn = document.getElementById('share-btn');
+    var settingsBtn = document.getElementById('settings-btn');
+    var loginBtn = document.getElementById('login-btn');
+    var toastEl = document.getElementById('toast-msg');
+    var toastTimer = null;
+
+    function showToast(msg) {
+      if (!toastEl) return;
+      toastEl.textContent = msg || '';
+      toastEl.classList.add('is-visible');
+      if (toastTimer) global.clearTimeout(toastTimer);
+      toastTimer = global.setTimeout(function () {
+        toastEl.classList.remove('is-visible');
+      }, 3200);
+    }
+
+    function syncMakerUI() {
+      if (shareBtn) shareBtn.classList.toggle('is-hidden', !isMaker);
+      if (settingsBtn) settingsBtn.classList.toggle('is-hidden', !isMaker);
+      if (loginBtn) loginBtn.classList.toggle('is-hidden', isMaker);
+    }
 
     var settings = new NoelApp.SettingsManager({
       photos: photos,
@@ -22,14 +52,24 @@
         if (typeof photos.setEnabled === 'function') {
           photos.setEnabled(cfg.showPhotos);
         }
+        if (typeof photos.setPhotoScale === 'function') {
+          photos.setPhotoScale(cfg.photoScale);
+        }
         if (typeof butterflies.setEnabled === 'function') {
           butterflies.setEnabled(cfg.showButterflies);
         }
         if (typeof environment.setShowSnow === 'function') {
           environment.setShowSnow(cfg.showSnow);
         }
+      },
+      onLogout: function () {
+        isMaker = false;
+        syncMakerUI();
+        showToast('Đã thoát chế độ Maker.');
       }
     });
+
+    syncMakerUI();
 
     // Resize handling
     var viewW = global.innerWidth || 1280;
@@ -59,12 +99,10 @@
     // Photo Lightbox Modal
     var photoModal = document.getElementById('photo-modal');
     var photoModalImg = document.getElementById('photo-modal-img');
-    var photoModalCaption = document.getElementById('photo-modal-caption');
 
     function openPhotoModal(photo) {
       if (!photoModal || !photo) return;
       if (photoModalImg) photoModalImg.src = photo.src || '';
-      if (photoModalCaption) photoModalCaption.textContent = photo.caption || '';
       photoModal.classList.add('is-open');
       photoModal.setAttribute('aria-hidden', 'false');
     }
@@ -75,11 +113,53 @@
       photoModal.setAttribute('aria-hidden', 'true');
     }
 
+    // Maker Login Modal
+    var loginModal = document.getElementById('login-modal');
+    var loginForm = document.getElementById('login-form');
+    var loginKeyInput = document.getElementById('login-key-input');
+    var loginStatus = document.getElementById('login-status');
+    var loginClose = document.getElementById('login-close');
+
+    function openLoginModal() {
+      if (!loginModal) return;
+      if (loginStatus) loginStatus.textContent = '';
+      if (loginKeyInput) loginKeyInput.value = '';
+      loginModal.classList.add('is-open');
+      loginModal.setAttribute('aria-hidden', 'false');
+      if (loginKeyInput) {
+        global.setTimeout(function () { loginKeyInput.focus(); }, 120);
+      }
+    }
+
+    function closeLoginModal() {
+      if (!loginModal) return;
+      loginModal.classList.remove('is-open');
+      loginModal.setAttribute('aria-hidden', 'true');
+    }
+
+    if (loginForm) {
+      loginForm.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var keyVal = loginKeyInput ? loginKeyInput.value : '';
+        if (NoelApp.ShareManager && NoelApp.ShareManager.loginWithKey(keyVal)) {
+          isMaker = true;
+          NoelApp.SharedState = null;
+          photos.reloadPhotos();
+          syncMakerUI();
+          closeLoginModal();
+          showToast('Đã mở khóa chế độ Maker!');
+          settings.open();
+        } else if (loginStatus) {
+          loginStatus.textContent = 'Key không đúng — vui lòng kiểm tra lại.';
+          loginStatus.style.color = '#f87171';
+        }
+      });
+    }
+
     // Top-right & Mail controls
     var mailBtn = document.getElementById('mail-btn');
     var musicBtn = document.getElementById('music-btn');
     var replayBtn = document.getElementById('replay-btn');
-    var settingsBtn = document.getElementById('settings-btn');
 
     if (mailBtn) {
       mailBtn.addEventListener('click', function () {
@@ -89,7 +169,8 @@
 
     if (musicBtn) {
       musicBtn.addEventListener('click', function () {
-        letter.toggleMusic();
+        letter.startMusic(false);
+        showToast('Nhạc Giáng Sinh đang bật — không thể tắt 🎵');
       });
     }
 
@@ -103,10 +184,29 @@
       });
     }
 
+    if (shareBtn) {
+      shareBtn.addEventListener('click', function () {
+        var res = settings.generateAndCopyShareLink();
+        if (res && res.tooLong) {
+          showToast('Đã sao chép link! Lưu ý: link hơi dài do có ảnh tải từ máy.');
+        } else {
+          showToast('Đã sao chép link xem cây thông!');
+        }
+      });
+    }
+
     if (settingsBtn) {
       settingsBtn.addEventListener('click', function () {
+        if (!isMaker) {
+          openLoginModal();
+          return;
+        }
         settings.open();
       });
+    }
+
+    if (loginBtn) {
+      loginBtn.addEventListener('click', openLoginModal);
     }
 
     // Modal close buttons & backdrops
@@ -117,6 +217,7 @@
     if (letterClose) letterClose.addEventListener('click', function () { letter.close(); });
     if (photoClose) photoClose.addEventListener('click', closePhotoModal);
     if (settingsClose) settingsClose.addEventListener('click', function () { settings.close(); });
+    if (loginClose) loginClose.addEventListener('click', closeLoginModal);
 
     var backdrops = document.querySelectorAll('.modal-backdrop');
     for (var i = 0; i < backdrops.length; i++) {
@@ -125,6 +226,7 @@
         if (target === 'letter') letter.close();
         else if (target === 'photo') closePhotoModal();
         else if (target === 'settings') settings.close();
+        else if (target === 'login') closeLoginModal();
       });
     }
 
@@ -133,6 +235,7 @@
         letter.close();
         closePhotoModal();
         settings.close();
+        closeLoginModal();
       }
     });
 

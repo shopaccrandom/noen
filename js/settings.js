@@ -6,7 +6,8 @@
   var DEFAULT_SETTINGS = {
     showPhotos: true,
     showButterflies: true,
-    showSnow: true
+    showSnow: true,
+    photoScale: 1.0
   };
 
   function getKeys() {
@@ -18,16 +19,25 @@
     };
   }
 
+  function clampPhotoScale(val) {
+    var n = Number(val);
+    if (!isFinite(n) || n <= 0) return 1.0;
+    return Math.max(0.6, Math.min(1.6, n));
+  }
+
   function SettingsManager(options) {
     var opts = options || {};
     this.photos = opts.photos || null;
     this.letter = opts.letter || null;
     this.onSettingsChange = typeof opts.onSettingsChange === 'function' ? opts.onSettingsChange : function () {};
+    this.onLogout = typeof opts.onLogout === 'function' ? opts.onLogout : function () {};
 
     this.modal = document.getElementById('settings-modal');
     this.togglePhotos = document.getElementById('toggle-photos');
     this.toggleButterflies = document.getElementById('toggle-butterflies');
     this.toggleSnow = document.getElementById('toggle-snow');
+    this.photoSizeSlider = document.getElementById('photo-size-slider');
+    this.photoSizeValue = document.getElementById('photo-size-value');
 
     this.wishInput = document.getElementById('wish-input');
     this.saveWishBtn = document.getElementById('save-wish-btn');
@@ -35,12 +45,25 @@
 
     this.fileInput = document.getElementById('photo-file-input');
     this.urlInput = document.getElementById('photo-url-input');
-    this.captionInput = document.getElementById('photo-caption-input');
     this.addUrlBtn = document.getElementById('add-url-photo-btn');
+    this.clearPhotosBtn = document.getElementById('clear-photos-btn');
     this.resetPhotosBtn = document.getElementById('reset-photos-btn');
     this.thumbnailsEl = document.getElementById('photo-thumbnails');
     this.photoCountEl = document.getElementById('photo-count');
     this.statusEl = document.getElementById('settings-status');
+
+    this.copyShareBtn = document.getElementById('copy-share-btn');
+    this.copyMakerBtn = document.getElementById('copy-maker-btn');
+    this.logoutMakerBtn = document.getElementById('logout-maker-btn');
+    this.shareLinkOutput = document.getElementById('share-link-output');
+    this.shareStatusEl = document.getElementById('share-status');
+
+    this.musicFileInput = document.getElementById('music-file-input');
+    this.musicUrlInput = document.getElementById('music-url-input');
+    this.addMusicUrlBtn = document.getElementById('add-music-url-btn');
+    this.resetMusicBtn = document.getElementById('reset-music-btn');
+    this.currentMusicNameEl = document.getElementById('current-music-name');
+    this.musicStatusEl = document.getElementById('music-status');
 
     this.settings = this._loadSettings();
     this._bindEvents();
@@ -52,11 +75,22 @@
     return {
       showPhotos: this.settings.showPhotos,
       showButterflies: this.settings.showButterflies,
-      showSnow: this.settings.showSnow
+      showSnow: this.settings.showSnow,
+      photoScale: this.settings.photoScale
     };
   };
 
   SettingsManager.prototype._loadSettings = function () {
+    if (NoelApp.SharedState && NoelApp.SharedState.settings) {
+      var s = NoelApp.SharedState.settings;
+      return {
+        showPhotos: s.showPhotos !== undefined ? Boolean(s.showPhotos) : true,
+        showButterflies: s.showButterflies !== undefined ? Boolean(s.showButterflies) : true,
+        showSnow: s.showSnow !== undefined ? Boolean(s.showSnow) : true,
+        photoScale: clampPhotoScale(s.photoScale)
+      };
+    }
+
     var keys = getKeys();
     try {
       var raw = global.localStorage ? global.localStorage.getItem(keys.settings) : null;
@@ -65,7 +99,8 @@
         return {
           showPhotos: parsed.showPhotos !== undefined ? Boolean(parsed.showPhotos) : true,
           showButterflies: parsed.showButterflies !== undefined ? Boolean(parsed.showButterflies) : true,
-          showSnow: parsed.showSnow !== undefined ? Boolean(parsed.showSnow) : true
+          showSnow: parsed.showSnow !== undefined ? Boolean(parsed.showSnow) : true,
+          photoScale: clampPhotoScale(parsed.photoScale)
         };
       }
     } catch (e) {
@@ -74,7 +109,8 @@
     return {
       showPhotos: DEFAULT_SETTINGS.showPhotos,
       showButterflies: DEFAULT_SETTINGS.showButterflies,
-      showSnow: DEFAULT_SETTINGS.showSnow
+      showSnow: DEFAULT_SETTINGS.showSnow,
+      photoScale: DEFAULT_SETTINGS.photoScale
     };
   };
 
@@ -94,7 +130,7 @@
     var keys = getKeys();
     try {
       var raw = global.localStorage ? global.localStorage.getItem(keys.photos) : null;
-      if (raw) {
+      if (raw !== null) {
         var parsed = JSON.parse(raw);
         if (Array.isArray(parsed)) return parsed;
       }
@@ -106,7 +142,8 @@
 
   SettingsManager.prototype._getActivePhotos = function () {
     var custom = this._getCustomPhotos();
-    if (custom && custom.length > 0) return custom;
+    // Respect explicit empty array [] so user can delete all photos
+    if (custom !== null) return custom;
     var defaults = NoelApp.Config && Array.isArray(NoelApp.Config.defaultPhotos)
       ? NoelApp.Config.defaultPhotos
       : [];
@@ -136,12 +173,30 @@
     this.statusEl.style.color = isError ? '#f87171' : '#fde047';
   };
 
+  SettingsManager.prototype._setShareStatus = function (msg, isWarning) {
+    if (!this.shareStatusEl) return;
+    this.shareStatusEl.textContent = msg || '';
+    this.shareStatusEl.style.color = isWarning ? '#fbbf24' : '#5eead4';
+  };
+
+  SettingsManager.prototype._setMusicStatus = function (msg, isError) {
+    if (!this.musicStatusEl) return;
+    this.musicStatusEl.textContent = msg || '';
+    this.musicStatusEl.style.color = isError ? '#f87171' : '#fde047';
+  };
+
   SettingsManager.prototype._syncUI = function () {
     if (this.togglePhotos) this.togglePhotos.checked = this.settings.showPhotos;
     if (this.toggleButterflies) this.toggleButterflies.checked = this.settings.showButterflies;
     if (this.toggleSnow) this.toggleSnow.checked = this.settings.showSnow;
+    if (this.photoSizeSlider) this.photoSizeSlider.value = String(this.settings.photoScale);
+    if (this.photoSizeValue) this.photoSizeValue.textContent = Math.round(this.settings.photoScale * 100) + '%';
     if (this.wishInput && this.letter) {
       this.wishInput.value = this.letter.getWish();
+    }
+    if (this.currentMusicNameEl && this.letter && typeof this.letter.getMusicInfo === 'function') {
+      var info = this.letter.getMusicInfo();
+      this.currentMusicNameEl.textContent = info.name || 'nhac.mp3 (Nhạc gốc)';
     }
     this._renderThumbnails();
   };
@@ -150,6 +205,8 @@
     if (!this.modal) return;
     this._syncUI();
     this._setStatus('');
+    this._setShareStatus('');
+    this._setMusicStatus('');
     this.modal.classList.add('is-open');
     this.modal.setAttribute('aria-hidden', 'false');
   };
@@ -158,6 +215,50 @@
     if (!this.modal) return;
     this.modal.classList.remove('is-open');
     this.modal.setAttribute('aria-hidden', 'true');
+  };
+
+  SettingsManager.prototype.generateAndCopyShareLink = function () {
+    if (!NoelApp.ShareManager) return null;
+    var customPhotos = this._getCustomPhotos();
+    var sharePhotos = null;
+    if (Array.isArray(customPhotos)) {
+      sharePhotos = customPhotos.map(function (p) {
+        return {
+          src: typeof p === 'string' ? p : (p.src || p.url || '')
+        };
+      });
+    }
+
+    var wish = this.letter ? this.letter.getWish() : '';
+    var musicInfo = this.letter && typeof this.letter.getMusicInfo === 'function' ? this.letter.getMusicInfo() : {};
+    var result = NoelApp.ShareManager.buildShareUrl({
+      wish: wish,
+      settings: this.getSettings(),
+      photos: sharePhotos || [],
+      musicUrl: musicInfo.customUrl || ''
+    });
+
+    if (this.shareLinkOutput) {
+      this.shareLinkOutput.value = result.url;
+    }
+
+    var self = this;
+    NoelApp.ShareManager.copyText(result.url).then(function (copied) {
+      if (result.tooLong) {
+        self._setShareStatus(
+          (copied ? 'Đã sao chép link! ' : '') +
+          'Lưu ý: link hơi dài (' + result.length + ' ký tự) do có ảnh tải từ máy; nếu gửi qua chat bị cắt, hãy dùng URL ảnh (https://...).',
+          true
+        );
+      } else {
+        self._setShareStatus(
+          copied ? 'Đã tạo và sao chép link xem cây thành công!' : 'Đã tạo link xem cây — hãy sao chép ở ô bên trên.',
+          false
+        );
+      }
+    });
+
+    return result;
   };
 
   SettingsManager.prototype._bindEvents = function () {
@@ -180,6 +281,17 @@
     if (this.toggleSnow) {
       this.toggleSnow.addEventListener('change', function () {
         self.settings.showSnow = self.toggleSnow.checked;
+        self._saveSettings();
+      });
+    }
+
+    if (this.photoSizeSlider) {
+      this.photoSizeSlider.addEventListener('input', function () {
+        var scale = clampPhotoScale(self.photoSizeSlider.value);
+        self.settings.photoScale = scale;
+        if (self.photoSizeValue) {
+          self.photoSizeValue.textContent = Math.round(scale * 100) + '%';
+        }
         self._saveSettings();
       });
     }
@@ -216,17 +328,19 @@
           self._setStatus('Vui lòng nhập URL ảnh hợp lệ.', true);
           return;
         }
-        var caption = self.captionInput ? (self.captionInput.value || '').trim() : '';
         var current = self._getActivePhotos();
-        // If user was on defaults, start custom list with defaults or just append
-        current.push({
-          src: url,
-          caption: caption || 'Kỷ niệm Giáng Sinh'
-        });
+        current.push({ src: url });
         if (self._saveCustomPhotos(current)) {
           self.urlInput.value = '';
-          if (self.captionInput) self.captionInput.value = '';
           self._setStatus('Đã thêm ảnh từ URL!');
+        }
+      });
+    }
+
+    if (this.clearPhotosBtn) {
+      this.clearPhotosBtn.addEventListener('click', function () {
+        if (self._saveCustomPhotos([])) {
+          self._setStatus('Đã xóa toàn bộ ảnh!');
         }
       });
     }
@@ -248,6 +362,78 @@
         self._setStatus('Đã khôi phục bộ ảnh mẫu.');
       });
     }
+
+    if (this.copyShareBtn) {
+      this.copyShareBtn.addEventListener('click', function () {
+        self.generateAndCopyShareLink();
+      });
+    }
+
+    if (this.copyMakerBtn && NoelApp.ShareManager) {
+      this.copyMakerBtn.addEventListener('click', function () {
+        var makerUrl = NoelApp.ShareManager.getMakerUrl();
+        if (self.shareLinkOutput) {
+          self.shareLinkOutput.value = makerUrl;
+        }
+        NoelApp.ShareManager.copyText(makerUrl).then(function (copied) {
+          self._setShareStatus(
+            copied ? 'Đã sao chép link đăng nhập Maker!' : 'Link Maker đã hiển thị ở ô bên trên.',
+            false
+          );
+        });
+      });
+    }
+
+    if (this.logoutMakerBtn) {
+      this.logoutMakerBtn.addEventListener('click', function () {
+        if (NoelApp.ShareManager) {
+          NoelApp.ShareManager.logoutMaker();
+        }
+        self.close();
+        self.onLogout();
+      });
+    }
+
+    if (this.musicFileInput && this.letter) {
+      this.musicFileInput.addEventListener('change', function (e) {
+        var file = e.target.files && e.target.files[0];
+        if (!file) return;
+        self._setMusicStatus('Đang tải và phát ' + file.name + '...');
+        self.letter.setCustomMusicFile(file).then(function (name) {
+          if (self.currentMusicNameEl) self.currentMusicNameEl.textContent = name;
+          self._setMusicStatus('Đã đổi nhạc nền thành "' + name + '" (lưu trên trình duyệt này).');
+        }).catch(function () {
+          self._setMusicStatus('Không thể lưu hoặc phát file nhạc này.', true);
+        });
+        self.musicFileInput.value = '';
+      });
+    }
+
+    if (this.addMusicUrlBtn && this.musicUrlInput && this.letter) {
+      this.addMusicUrlBtn.addEventListener('click', function () {
+        var url = (self.musicUrlInput.value || '').trim();
+        if (!url) {
+          self._setMusicStatus('Vui lòng nhập URL file .mp3 hợp lệ.', true);
+          return;
+        }
+        self.letter.setCustomMusicUrl(url).then(function (savedUrl) {
+          self.musicUrlInput.value = '';
+          if (self.currentMusicNameEl) self.currentMusicNameEl.textContent = savedUrl;
+          self._setMusicStatus('Đã đổi nhạc nền từ URL (sẽ đi kèm khi tạo link chia sẻ)!');
+        }).catch(function () {
+          self._setMusicStatus('Không thể đổi nhạc từ URL này.', true);
+        });
+      });
+    }
+
+    if (this.resetMusicBtn && this.letter) {
+      this.resetMusicBtn.addEventListener('click', function () {
+        self.letter.resetMusic().then(function (name) {
+          if (self.currentMusicNameEl) self.currentMusicNameEl.textContent = name;
+          self._setMusicStatus('Đã khôi phục nhạc gốc (nhac.mp3).');
+        });
+      });
+    }
   };
 
   SettingsManager.prototype._compressImageFile = function (file) {
@@ -262,7 +448,7 @@
           reject(new Error('Tệp không phải ảnh hợp lệ'));
         };
         img.onload = function () {
-          var maxSide = 480;
+          var maxSide = 1280;
           var w = img.naturalWidth || img.width;
           var h = img.naturalHeight || img.height;
           if (w > maxSide || h > maxSide) {
@@ -274,12 +460,11 @@
           canvas.width = w;
           canvas.height = h;
           var ctx = canvas.getContext('2d');
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
           ctx.drawImage(img, 0, 0, w, h);
-          var dataUrl = canvas.toDataURL('image/jpeg', 0.82);
-          resolve({
-            src: dataUrl,
-            caption: file.name ? file.name.replace(/\.[^/.]+$/, '') : 'Kỷ niệm'
-          });
+          var dataUrl = canvas.toDataURL('image/jpeg', 0.9);
+          resolve({ src: dataUrl });
         };
         img.src = ev.target.result;
       };
@@ -290,7 +475,7 @@
   SettingsManager.prototype._handleFileUploads = function (fileList) {
     var self = this;
     var files = Array.prototype.slice.call(fileList);
-    this._setStatus('Đang nén và thêm ' + files.length + ' ảnh...');
+    this._setStatus('Đang xử lý độ nét cao cho ' + files.length + ' ảnh...');
 
     var tasks = files.map(function (f) {
       return self._compressImageFile(f).catch(function () {
@@ -306,8 +491,7 @@
       }
 
       var custom = self._getCustomPhotos();
-      // If no custom photos yet, replace defaults with uploaded ones so user sees their own photos immediately
-      var nextList = custom && custom.length > 0 ? custom.concat(valid) : valid;
+      var nextList = Array.isArray(custom) ? custom.concat(valid) : valid;
       if (self._saveCustomPhotos(nextList)) {
         self._setStatus('Đã thêm ' + valid.length + ' ảnh kỷ niệm!');
       }
@@ -326,20 +510,14 @@
 
     list.forEach(function (item, idx) {
       var src = typeof item === 'string' ? item : (item.src || item.url || '');
-      var caption = typeof item === 'object' && item ? (item.caption || '') : '';
 
       var card = document.createElement('div');
       card.className = 'thumb-card';
 
       var img = document.createElement('img');
       img.src = src;
-      img.alt = caption || 'Photo ' + (idx + 1);
+      img.alt = 'Ảnh ' + (idx + 1);
       card.appendChild(img);
-
-      var cap = document.createElement('div');
-      cap.className = 'thumb-caption';
-      cap.textContent = caption || 'Ảnh #' + (idx + 1);
-      card.appendChild(cap);
 
       var delBtn = document.createElement('button');
       delBtn.className = 'thumb-delete';
@@ -349,25 +527,8 @@
       delBtn.addEventListener('click', function () {
         var next = list.slice();
         next.splice(idx, 1);
-        if (next.length === 0) {
-          // Removing last photo restores defaults cleanly
-          var keys = getKeys();
-          try {
-            if (global.localStorage) {
-              global.localStorage.removeItem(keys.photos);
-            }
-          } catch (e) {
-            // ignore
-          }
-          if (self.photos && typeof self.photos.reloadPhotos === 'function') {
-            self.photos.reloadPhotos();
-          }
-          self._renderThumbnails();
-          self._setStatus('Đã xóa hết ảnh tùy chỉnh — hiển thị ảnh mẫu.');
-        } else {
-          self._saveCustomPhotos(next);
-          self._setStatus('Đã xóa ảnh.');
-        }
+        self._saveCustomPhotos(next);
+        self._setStatus(next.length === 0 ? 'Đã xóa hết ảnh.' : 'Đã xóa ảnh.');
       });
       card.appendChild(delBtn);
 

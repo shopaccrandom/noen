@@ -7,37 +7,9 @@
     'Chúc bạn một mùa Giáng Sinh an lành, ấm áp và tràn ngập yêu thương!\n\n' +
     'Mong rằng ánh sáng lấp lánh của cây thông đêm nay sẽ mang đến cho bạn thật nhiều niềm vui, bình yên và những kỷ niệm đẹp bên người thân yêu. Merry Christmas! ✨🎄';
 
-  // Note frequencies in Hz
-  var NOTES = {
-    C4: 261.63, D4: 293.66, E4: 329.63, F4: 349.23, G4: 392.00, A4: 440.00, B4: 493.88,
-    C5: 523.25, D5: 587.33, E5: 659.25, F5: 698.46, G5: 783.99, A5: 880.00,
-    REST: 0
-  };
-
-  // [note, durationInBeats] — Jingle Bells + We Wish You a Merry Christmas
-  var MELODY = [
-    // Jingle Bells chorus
-    ['E5', 1], ['E5', 1], ['E5', 2],
-    ['E5', 1], ['E5', 1], ['E5', 2],
-    ['E5', 1], ['G5', 1], ['C5', 1.5], ['D5', 0.5], ['E5', 4],
-    ['F5', 1], ['F5', 1], ['F5', 1.5], ['F5', 0.5],
-    ['F5', 1], ['E5', 1], ['E5', 1], ['E5', 0.5], ['E5', 0.5],
-    ['E5', 1], ['D5', 1], ['D5', 1], ['E5', 1], ['D5', 2], ['G5', 2],
-    ['E5', 1], ['E5', 1], ['E5', 2],
-    ['E5', 1], ['E5', 1], ['E5', 2],
-    ['E5', 1], ['G5', 1], ['C5', 1.5], ['D5', 0.5], ['E5', 4],
-    ['F5', 1], ['F5', 1], ['F5', 1.5], ['F5', 0.5],
-    ['F5', 1], ['E5', 1], ['E5', 1], ['E5', 0.5], ['E5', 0.5],
-    ['G5', 1], ['G5', 1], ['F5', 1], ['D5', 1], ['C5', 3], ['REST', 1],
-    // We Wish You a Merry Christmas
-    ['G4', 1], ['C5', 1], ['C5', 0.5], ['D5', 0.5], ['C5', 0.5], ['B4', 0.5],
-    ['A4', 1], ['A4', 1], ['A4', 1],
-    ['D5', 1], ['D5', 0.5], ['E5', 0.5], ['D5', 0.5], ['C5', 0.5],
-    ['B4', 1], ['G4', 1], ['G4', 1],
-    ['E5', 1], ['E5', 0.5], ['F5', 0.5], ['E5', 0.5], ['D5', 0.5],
-    ['C5', 1], ['A4', 1], ['G4', 0.5], ['G4', 0.5],
-    ['A4', 1], ['D5', 1], ['B4', 1], ['C5', 3], ['REST', 2]
-  ];
+  var AUDIO_DB_NAME = 'noel_audio_db';
+  var AUDIO_STORE_NAME = 'tracks';
+  var AUDIO_RECORD_KEY = 'custom_mp3';
 
   function getWishStorageKey() {
     if (NoelApp.Config && NoelApp.Config.storageKeys) {
@@ -46,11 +18,113 @@
     return 'noel_custom_wish';
   }
 
+  function getMusicUrlKey() {
+    if (NoelApp.Config && NoelApp.Config.storageKeys) {
+      return NoelApp.Config.storageKeys.musicUrl || 'noel_custom_music_url';
+    }
+    return 'noel_custom_music_url';
+  }
+
+  function getMusicNameKey() {
+    if (NoelApp.Config && NoelApp.Config.storageKeys) {
+      return NoelApp.Config.storageKeys.musicName || 'noel_custom_music_name';
+    }
+    return 'noel_custom_music_name';
+  }
+
+  function getDefaultMusicSrc() {
+    if (NoelApp.Config && NoelApp.Config.defaultMusic) {
+      return NoelApp.Config.defaultMusic;
+    }
+    return 'nhac.mp3';
+  }
+
   function getDefaultWish() {
     if (NoelApp.Config) {
       return NoelApp.Config.defaultWish || NoelApp.Config.defaultMessage || FALLBACK_WISH;
     }
     return FALLBACK_WISH;
+  }
+
+  // IndexedDB helpers for storing uploaded MP3 files without hitting localStorage 5MB limit
+  function openAudioDB() {
+    return new Promise(function (resolve, reject) {
+      if (!global.indexedDB) {
+        reject(new Error('IndexedDB không khả dụng'));
+        return;
+      }
+      var req = global.indexedDB.open(AUDIO_DB_NAME, 1);
+      req.onupgradeneeded = function (e) {
+        var db = e.target.result;
+        if (!db.objectStoreNames.contains(AUDIO_STORE_NAME)) {
+          db.createObjectStore(AUDIO_STORE_NAME);
+        }
+      };
+      req.onsuccess = function (e) {
+        resolve(e.target.result);
+      };
+      req.onerror = function () {
+        reject(req.error || new Error('Không mở được IndexedDB'));
+      };
+    });
+  }
+
+  function saveAudioBlobToDB(blob, name) {
+    return openAudioDB().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction(AUDIO_STORE_NAME, 'readwrite');
+        var store = tx.objectStore(AUDIO_STORE_NAME);
+        store.put({ blob: blob, name: name || 'Nhạc tải lên.mp3' }, AUDIO_RECORD_KEY);
+        tx.oncomplete = function () {
+          db.close();
+          resolve(true);
+        };
+        tx.onerror = function () {
+          db.close();
+          reject(tx.error || new Error('Lỗi lưu file nhạc'));
+        };
+      });
+    });
+  }
+
+  function loadAudioBlobFromDB() {
+    return openAudioDB().then(function (db) {
+      return new Promise(function (resolve) {
+        var tx = db.transaction(AUDIO_STORE_NAME, 'readonly');
+        var store = tx.objectStore(AUDIO_STORE_NAME);
+        var req = store.get(AUDIO_RECORD_KEY);
+        req.onsuccess = function () {
+          db.close();
+          resolve(req.result || null);
+        };
+        req.onerror = function () {
+          db.close();
+          resolve(null);
+        };
+      });
+    }).catch(function () {
+      return null;
+    });
+  }
+
+  function clearAudioBlobFromDB() {
+    return openAudioDB().then(function (db) {
+      return new Promise(function (resolve) {
+        var tx = db.transaction(AUDIO_STORE_NAME, 'readwrite');
+        var store = tx.objectStore(AUDIO_STORE_NAME);
+        store.delete(AUDIO_RECORD_KEY);
+        tx.oncomplete = function () {
+          db.close();
+          resolve(true);
+        };
+        tx.onerror = function () {
+          db.close();
+          resolve(false);
+        };
+      });
+    }).catch(function () {
+      return false;
+    });
   }
 
   function LetterManager(options) {
@@ -63,16 +137,248 @@
     this.typeTimer = null;
     this.isOpen = false;
 
-    // Web Audio API state
-    this.audioCtx = null;
-    this.masterGain = null;
+    // HTML5 Audio state (default: nhac.mp3, auto-play & locked ON)
+    this.audio = new global.Audio();
+    this.audio.loop = true;
+    this.audio.preload = 'auto';
+    this.audio.volume = 0.85;
     this.isPlaying = false;
-    this.noteTimer = null;
-    this.melodyIndex = 0;
-    this.beatMs = 340;
+    this.currentObjectUrl = null;
+    this.currentMusicName = getDefaultMusicSrc() + ' (Nhạc gốc)';
+    this.currentCustomUrl = '';
+    this._gestureBound = false;
+    this._readyPromise = null;
+
+    var self = this;
+    this.audio.addEventListener('play', function () {
+      self.isPlaying = true;
+      self._updateMusicButton();
+    });
+    this.audio.addEventListener('ended', function () {
+      // Safety loop fallback
+      self.audio.currentTime = 0;
+      self.audio.play().catch(function () {});
+    });
+
+    this._updateMusicButton();
+    this._readyPromise = this.initMusicSource();
   }
 
+  LetterManager.prototype.initMusicSource = function () {
+    var self = this;
+
+    // 1. Shared link music URL takes priority in Viewer mode
+    if (NoelApp.SharedState && NoelApp.SharedState.musicUrl) {
+      this._applySrc(NoelApp.SharedState.musicUrl, 'Nhạc từ link chia sẻ');
+      this.startMusic();
+      return Promise.resolve();
+    }
+
+    // 2. Uploaded MP3 file in IndexedDB
+    return loadAudioBlobFromDB().then(function (record) {
+      if (record && record.blob) {
+        self._revokeObjectUrl();
+        self.currentObjectUrl = global.URL.createObjectURL(record.blob);
+        self._applySrc(self.currentObjectUrl, record.name || 'Nhạc MP3 đã tải lên');
+        self.startMusic();
+        return;
+      }
+
+      // 3. Saved custom MP3 URL in localStorage
+      var savedUrl = '';
+      var savedName = '';
+      try {
+        savedUrl = global.localStorage ? (global.localStorage.getItem(getMusicUrlKey()) || '') : '';
+        savedName = global.localStorage ? (global.localStorage.getItem(getMusicNameKey()) || '') : '';
+      } catch (e) {
+        savedUrl = '';
+      }
+
+      if (savedUrl) {
+        self.currentCustomUrl = savedUrl;
+        self._applySrc(savedUrl, savedName || savedUrl);
+      } else {
+        self._applySrc(getDefaultMusicSrc(), getDefaultMusicSrc() + ' (Nhạc gốc)');
+      }
+      self.startMusic();
+    });
+  };
+
+  LetterManager.prototype._revokeObjectUrl = function () {
+    if (this.currentObjectUrl && global.URL && global.URL.revokeObjectURL) {
+      try {
+        global.URL.revokeObjectURL(this.currentObjectUrl);
+      } catch (e) {
+        // ignore
+      }
+      this.currentObjectUrl = null;
+    }
+  };
+
+  LetterManager.prototype._applySrc = function (src, label) {
+    this.currentMusicName = label || getDefaultMusicSrc();
+    if (this.audio.src !== src) {
+      this.audio.src = src;
+      this.audio.load();
+    }
+  };
+
+  LetterManager.prototype.getMusicInfo = function () {
+    return {
+      name: this.currentMusicName,
+      customUrl: this.currentCustomUrl
+    };
+  };
+
+  LetterManager.prototype.setCustomMusicFile = function (file) {
+    if (!file) return Promise.reject(new Error('Không có tệp nhạc'));
+    var self = this;
+    return saveAudioBlobToDB(file, file.name).then(function () {
+      try {
+        if (global.localStorage) {
+          global.localStorage.removeItem(getMusicUrlKey());
+          global.localStorage.removeItem(getMusicNameKey());
+        }
+      } catch (e) {
+        // ignore
+      }
+      self.currentCustomUrl = '';
+      self._revokeObjectUrl();
+      self.currentObjectUrl = global.URL.createObjectURL(file);
+      self._applySrc(self.currentObjectUrl, file.name);
+      self.startMusic(true);
+      return file.name;
+    });
+  };
+
+  LetterManager.prototype.setCustomMusicUrl = function (url) {
+    var clean = typeof url === 'string' ? url.trim() : '';
+    if (!clean) return Promise.reject(new Error('URL nhạc không hợp lệ'));
+    var self = this;
+    return clearAudioBlobFromDB().then(function () {
+      self._revokeObjectUrl();
+      self.currentCustomUrl = clean;
+      try {
+        if (global.localStorage) {
+          global.localStorage.setItem(getMusicUrlKey(), clean);
+          global.localStorage.setItem(getMusicNameKey(), clean);
+        }
+      } catch (e) {
+        // ignore
+      }
+      self._applySrc(clean, clean);
+      self.startMusic(true);
+      return clean;
+    });
+  };
+
+  LetterManager.prototype.resetMusic = function () {
+    var self = this;
+    return clearAudioBlobFromDB().then(function () {
+      self._revokeObjectUrl();
+      self.currentCustomUrl = '';
+      try {
+        if (global.localStorage) {
+          global.localStorage.removeItem(getMusicUrlKey());
+          global.localStorage.removeItem(getMusicNameKey());
+        }
+      } catch (e) {
+        // ignore
+      }
+      self._applySrc(getDefaultMusicSrc(), getDefaultMusicSrc() + ' (Nhạc gốc)');
+      self.startMusic(true);
+      return self.currentMusicName;
+    });
+  };
+
+  LetterManager.prototype._bindAutoplayUnlock = function () {
+    if (this._gestureBound) return;
+    this._gestureBound = true;
+    var self = this;
+
+    function unlock() {
+      if (!self.audio) return;
+      var p = self.audio.play();
+      if (p && typeof p.then === 'function') {
+        p.then(function () {
+          self.isPlaying = true;
+          self._updateMusicButton();
+          cleanup();
+        }).catch(function () {
+          // keep waiting for next user gesture
+        });
+      } else {
+        self.isPlaying = true;
+        self._updateMusicButton();
+        cleanup();
+      }
+    }
+
+    function cleanup() {
+      global.removeEventListener('pointerdown', unlock, true);
+      global.removeEventListener('touchstart', unlock, true);
+      global.removeEventListener('keydown', unlock, true);
+      global.removeEventListener('click', unlock, true);
+      self._gestureBound = false;
+    }
+
+    global.addEventListener('pointerdown', unlock, true);
+    global.addEventListener('touchstart', unlock, true);
+    global.addEventListener('keydown', unlock, true);
+    global.addEventListener('click', unlock, true);
+  };
+
+  LetterManager.prototype.startMusic = function (forceRestart) {
+    if (!this.audio) return false;
+    if (forceRestart) {
+      try {
+        this.audio.currentTime = 0;
+      } catch (e) {
+        // ignore
+      }
+    }
+    this.audio.muted = false;
+    var self = this;
+    try {
+      var playPromise = this.audio.play();
+      if (playPromise && typeof playPromise.then === 'function') {
+        playPromise.then(function () {
+          self.isPlaying = true;
+          self._updateMusicButton();
+        }).catch(function () {
+          // Browser blocked unmuted autoplay before first gesture — auto-resume on first interaction
+          self._bindAutoplayUnlock();
+        });
+      } else {
+        this.isPlaying = true;
+        this._updateMusicButton();
+      }
+    } catch (e) {
+      this._bindAutoplayUnlock();
+    }
+    return true;
+  };
+
+  // Locked ON: music cannot be turned off
+  LetterManager.prototype.stopMusic = function () {
+    return this.startMusic(false);
+  };
+
+  LetterManager.prototype.toggleMusic = function () {
+    this.startMusic(false);
+    return true;
+  };
+
+  LetterManager.prototype._updateMusicButton = function () {
+    if (!this.musicBtn) return;
+    // Always show speaker ON state
+    this.musicBtn.classList.add('is-playing');
+  };
+
   LetterManager.prototype.getWish = function () {
+    if (NoelApp.SharedState && typeof NoelApp.SharedState.wish === 'string' && NoelApp.SharedState.wish.trim().length > 0) {
+      return NoelApp.SharedState.wish;
+    }
     try {
       var saved = global.localStorage ? global.localStorage.getItem(getWishStorageKey()) : null;
       if (saved && saved.trim().length > 0) {
@@ -108,11 +414,7 @@
     this.modal.classList.add('is-open');
     this.modal.setAttribute('aria-hidden', 'false');
     this._startTypewriter(this.getWish());
-
-    // Auto-start gentle music on user interaction if not already playing
-    if (!this.isPlaying) {
-      this.startMusic();
-    }
+    this.startMusic(false);
   };
 
   LetterManager.prototype.close = function () {
@@ -158,115 +460,7 @@
       }
     }
 
-    // Slight delay so envelope flap opens first
     this.typeTimer = global.setTimeout(tick, 320);
-  };
-
-  LetterManager.prototype._ensureAudio = function () {
-    if (this.audioCtx) {
-      if (this.audioCtx.state === 'suspended') {
-        this.audioCtx.resume();
-      }
-      return true;
-    }
-    var AudioContext = global.AudioContext || global.webkitAudioContext;
-    if (!AudioContext) return false;
-
-    this.audioCtx = new AudioContext();
-    this.masterGain = this.audioCtx.createGain();
-    this.masterGain.gain.value = 0.22;
-    this.masterGain.connect(this.audioCtx.destination);
-    return true;
-  };
-
-  LetterManager.prototype._playChime = function (freq, durationSec) {
-    if (!this.audioCtx || !this.masterGain || !freq) return;
-
-    var now = this.audioCtx.currentTime;
-    var osc1 = this.audioCtx.createOscillator();
-    var osc2 = this.audioCtx.createOscillator();
-    var noteGain = this.audioCtx.createGain();
-
-    osc1.type = 'sine';
-    osc1.frequency.setValueAtTime(freq, now);
-
-    // Soft celesta overtone
-    osc2.type = 'triangle';
-    osc2.frequency.setValueAtTime(freq * 2, now);
-
-    var overtoneGain = this.audioCtx.createGain();
-    overtoneGain.gain.setValueAtTime(0.18, now);
-
-    noteGain.gain.setValueAtTime(0.0001, now);
-    noteGain.gain.exponentialRampToValueAtTime(0.55, now + 0.02);
-    noteGain.gain.exponentialRampToValueAtTime(0.0008, now + Math.max(0.25, durationSec * 1.15));
-
-    osc1.connect(noteGain);
-    osc2.connect(overtoneGain);
-    overtoneGain.connect(noteGain);
-    noteGain.connect(this.masterGain);
-
-    osc1.start(now);
-    osc2.start(now);
-    var stopAt = now + Math.max(0.3, durationSec * 1.25);
-    osc1.stop(stopAt);
-    osc2.stop(stopAt);
-  };
-
-  LetterManager.prototype._scheduleNextNote = function () {
-    if (!this.isPlaying) return;
-
-    var entry = MELODY[this.melodyIndex];
-    var noteName = entry[0];
-    var beats = entry[1];
-    var durationMs = beats * this.beatMs;
-
-    if (noteName !== 'REST' && NOTES[noteName]) {
-      this._playChime(NOTES[noteName], durationMs / 1000);
-    }
-
-    this.melodyIndex = (this.melodyIndex + 1) % MELODY.length;
-    var self = this;
-    this.noteTimer = global.setTimeout(function () {
-      self._scheduleNextNote();
-    }, durationMs);
-  };
-
-  LetterManager.prototype.startMusic = function () {
-    if (!this._ensureAudio()) return false;
-    if (this.isPlaying) return true;
-
-    this.isPlaying = true;
-    this._updateMusicButton();
-    this._scheduleNextNote();
-    return true;
-  };
-
-  LetterManager.prototype.stopMusic = function () {
-    this.isPlaying = false;
-    if (this.noteTimer) {
-      global.clearTimeout(this.noteTimer);
-      this.noteTimer = null;
-    }
-    this._updateMusicButton();
-  };
-
-  LetterManager.prototype.toggleMusic = function () {
-    if (this.isPlaying) {
-      this.stopMusic();
-    } else {
-      this.startMusic();
-    }
-    return this.isPlaying;
-  };
-
-  LetterManager.prototype._updateMusicButton = function () {
-    if (!this.musicBtn) return;
-    if (this.isPlaying) {
-      this.musicBtn.classList.add('is-playing');
-    } else {
-      this.musicBtn.classList.remove('is-playing');
-    }
   };
 
   NoelApp.LetterManager = LetterManager;
