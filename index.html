@@ -1,56 +1,169 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="vi">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Noen - Trang web demo</title>
-  <meta name="description" content="Trang web demo đơn giản được tạo bằng HTML và CSS.">
-  <link rel="stylesheet" href="styles.css">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Merry Christmas ✨</title>
+  <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-  <header class="site-header">
-    <a class="brand" href="#">NOEN</a>
-    <nav aria-label="Điều hướng chính">
-      <a href="#gioi-thieu">Giới thiệu</a>
-      <a href="#tinh-nang">Tính năng</a>
-      <a href="#lien-he">Liên hệ</a>
-    </nav>
-  </header>
+  <canvas id="scene-canvas"></canvas>
 
-  <main>
-    <section class="hero" id="gioi-thieu">
-      <p class="eyebrow">Trang web demo</p>
-      <h1>Chào mừng đến với Noen</h1>
-      <p>Đây là mẫu trang web tĩnh, nhanh, gọn và dễ tùy chỉnh.</p>
-      <a class="button" href="#tinh-nang">Khám phá ngay</a>
-    </section>
+  <!-- Top-right glassmorphism controls -->
+  <div id="top-controls" class="top-controls">
+    <button id="music-btn" class="icon-btn" type="button" title="Bật / Tắt nhạc Giáng Sinh" aria-label="Bật hoặc tắt nhạc">
+      <svg class="icon-music-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M9 18V5l12-2v13"></path>
+        <circle cx="6" cy="18" r="3"></circle>
+        <circle cx="18" cy="16" r="3"></circle>
+      </svg>
+      <svg class="icon-music-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M9 18V5l12-2v13"></path>
+        <circle cx="6" cy="18" r="3"></circle>
+        <circle cx="18" cy="16" r="3"></circle>
+        <line x1="2" y1="2" x2="22" y2="22"></line>
+      </svg>
+    </button>
 
-    <section class="features" id="tinh-nang">
-      <article>
-        <span>01</span>
-        <h2>Đơn giản</h2>
-        <p>Chỉ sử dụng HTML và CSS, không phụ thuộc thư viện.</p>
-      </article>
-      <article>
-        <span>02</span>
-        <h2>Responsive</h2>
-        <p>Hiển thị tốt trên máy tính, máy tính bảng và điện thoại.</p>
-      </article>
-      <article>
-        <span>03</span>
-        <h2>Dễ mở rộng</h2>
-        <p>Bố cục sẵn sàng để thêm nội dung và chức năng mới.</p>
-      </article>
-    </section>
+    <button id="replay-btn" class="icon-btn" type="button" title="Xem lại hiệu ứng ghép cây" aria-label="Xem lại hiệu ứng ghép cây">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="23 4 23 10 17 10"></polyline>
+        <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+      </svg>
+    </button>
 
-    <section class="contact" id="lien-he">
-      <h2>Bắt đầu dự án của bạn</h2>
-      <p>Chỉnh sửa nội dung trong <code>index.html</code> để tạo website riêng.</p>
-    </section>
-  </main>
+    <button id="settings-btn" class="icon-btn" type="button" title="Cài đặt ảnh &amp; lời chúc" aria-label="Cài đặt">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="3"></circle>
+        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+      </svg>
+    </button>
+  </div>
 
-  <footer>
-    <p>&copy; 2026 Noen</p>
-  </footer>
+  <!-- Bottom-center glowing Mail/Envelope button -->
+  <button id="mail-btn" class="mail-btn" type="button" title="Mở thiệp Giáng Sinh" aria-label="Mở thiệp Giáng Sinh">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="2" y="4" width="20" height="16" rx="2.5"></rect>
+      <polyline points="22,6 12,13 2,6"></polyline>
+    </svg>
+  </button>
+
+  <!-- Letter Modal -->
+  <div id="letter-modal" class="modal-overlay" aria-hidden="true" role="dialog" aria-labelledby="letter-title">
+    <div class="modal-backdrop" data-close="letter"></div>
+    <div class="letter-stage">
+      <div class="envelope-shell">
+        <div class="envelope-flap"></div>
+        <div class="envelope-pocket"></div>
+      </div>
+      <div class="letter-card">
+        <button id="letter-close" class="modal-close" type="button" aria-label="Đóng thiệp">&times;</button>
+        <div class="letter-ornament">✦ ❄ ✦</div>
+        <h2 id="letter-title" class="letter-title">Merry Christmas</h2>
+        <div class="letter-body">
+          <p id="letter-text" class="letter-text"></p><span class="typewriter-cursor">|</span>
+        </div>
+        <div class="letter-footer">
+          <span class="letter-sign">With warmth &amp; starlight ✨</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Photo Lightbox Modal -->
+  <div id="photo-modal" class="modal-overlay" aria-hidden="true" role="dialog" aria-label="Xem ảnh kỷ niệm">
+    <div class="modal-backdrop" data-close="photo"></div>
+    <div id="photo-lightbox-frame" class="polaroid-lightbox">
+      <button id="photo-close" class="modal-close dark" type="button" aria-label="Đóng ảnh">&times;</button>
+      <div class="polaroid-lightbox-img-wrap">
+        <img id="photo-modal-img" src="" alt="Kỷ niệm Giáng Sinh">
+      </div>
+      <p id="photo-modal-caption" class="polaroid-lightbox-caption"></p>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="settings-modal" class="modal-overlay" aria-hidden="true" role="dialog" aria-labelledby="settings-title">
+    <div class="modal-backdrop" data-close="settings"></div>
+    <div class="settings-panel">
+      <div class="settings-header">
+        <h2 id="settings-title">Tùy chỉnh Giáng Sinh ✨</h2>
+        <button id="settings-close" class="modal-close" type="button" aria-label="Đóng cài đặt">&times;</button>
+      </div>
+
+      <div class="settings-content">
+        <!-- Scene Toggles -->
+        <section class="settings-section">
+          <h3>Hiệu ứng hiển thị</h3>
+          <div class="toggle-grid">
+            <label class="toggle-item">
+              <span>Ảnh Polaroid rơi</span>
+              <input type="checkbox" id="toggle-photos" checked>
+              <span class="toggle-switch"></span>
+            </label>
+            <label class="toggle-item">
+              <span>Đàn bướm phát sáng</span>
+              <input type="checkbox" id="toggle-butterflies" checked>
+              <span class="toggle-switch"></span>
+            </label>
+            <label class="toggle-item">
+              <span>Tuyết rơi</span>
+              <input type="checkbox" id="toggle-snow" checked>
+              <span class="toggle-switch"></span>
+            </label>
+          </div>
+        </section>
+
+        <!-- Greeting Wish -->
+        <section class="settings-section">
+          <h3>Lời chúc trong hộp thư</h3>
+          <textarea id="wish-input" rows="4" placeholder="Nhập lời chúc Giáng Sinh của bạn..."></textarea>
+          <div class="section-actions">
+            <button id="save-wish-btn" class="btn-primary" type="button">Lưu lời chúc</button>
+            <button id="reset-wish-btn" class="btn-ghost" type="button">Khôi phục mặc định</button>
+          </div>
+        </section>
+
+        <!-- Custom Photos -->
+        <section class="settings-section">
+          <div class="section-header-row">
+            <h3>Ảnh kỷ niệm rơi (<span id="photo-count">0</span>)</h3>
+            <button id="reset-photos-btn" class="btn-ghost btn-sm" type="button">Khôi phục ảnh mẫu</button>
+          </div>
+
+          <div class="upload-row">
+            <label class="upload-btn" for="photo-file-input">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="17 8 12 3 7 8"></polyline>
+                <line x1="12" y1="3" x2="12" y2="15"></line>
+              </svg>
+              <span>Chọn nhiều ảnh từ máy</span>
+            </label>
+            <input type="file" id="photo-file-input" accept="image/*" multiple hidden>
+          </div>
+
+          <div class="url-add-row">
+            <input type="url" id="photo-url-input" placeholder="Hoặc dán URL ảnh (https://...)">
+            <input type="text" id="photo-caption-input" placeholder="Chú thích (tuỳ chọn)">
+            <button id="add-url-photo-btn" class="btn-primary" type="button">Thêm</button>
+          </div>
+
+          <p id="settings-status" class="settings-status" aria-live="polite"></p>
+          <div id="photo-thumbnails" class="photo-thumbnails"></div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- Scripts in required load order -->
+  <script src="js/config.js"></script>
+  <script src="js/environment.js"></script>
+  <script src="js/tree.js"></script>
+  <script src="js/butterflies.js"></script>
+  <script src="js/photos.js"></script>
+  <script src="js/letter.js"></script>
+  <script src="js/settings.js"></script>
+  <script src="js/main.js"></script>
 </body>
 </html>

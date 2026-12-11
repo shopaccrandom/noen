@@ -1,10 +1,18 @@
 # Noen
 
-Trang web demo tĩnh được xây dựng bằng HTML và CSS.
+Trang Giáng Sinh tương tác được xây dựng bằng HTML, CSS và JavaScript Canvas.
 
-## Xem trực tiếp
+## Tính năng
 
-Mở `index.html` trong trình duyệt, hoặc bật GitHub Pages:
+- Cây thông 3D tương tác
+- Tuyết rơi, bướm phát sáng và ảnh Polaroid rơi
+- Thiệp chúc mừng và tùy chỉnh lời chúc
+- Tải ảnh kỷ niệm hoặc thêm ảnh bằng URL
+- Điều chỉnh hiệu ứng hiển thị
+
+## Chạy trang web
+
+Mở `index.html` trực tiếp trong trình duyệt hoặc bật GitHub Pages:
 
 1. Vào **Settings** > **Pages**.
 2. Chọn **Deploy from a branch**.
